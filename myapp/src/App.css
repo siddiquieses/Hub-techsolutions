@@ -330,10 +330,14 @@ th:last-child, td:last-child { padding-right: 1px; }
 .slip-details > div span { flex: 0 0 95px; color: #8793a2; }
 .slip-details > div strong { color: #3d4a5f; font-weight: 630; text-align: right; overflow-wrap: anywhere; }
 .slip-thanks { margin-top: 12px; padding-top: 11px; border-top: 1px dashed #e8edf2; color: #8c98a7; font-size: 8px; text-align: center; }
+.slip-business-contacts { display: flex; justify-content: space-between; gap: 8px; padding: 9px 0; border-top: 1px solid #edf0f3; color: #8793a2; font-size: 7px; }
+.slip-business-contacts strong { color: #53657b; font-size: 7px; text-align: right; }
 .slip-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .slip-actions .primary-button { min-height: 35px; }
 .whatsapp-slip-button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 35px; padding: 0 12px; border: 1px solid #cde8d9; border-radius: 7px; color: #21794f; background: #eff9f3; font-size: 9px; font-weight: 650; text-decoration: none; }
 .whatsapp-slip-button:hover { background: #e2f4e9; }
+.whatsapp-slip-disabled { border-color: #e0e7ed; color: #7f8c9c; background: #f1f4f7; cursor: pointer; }
+.whatsapp-slip-disabled:hover { background: #e8edf2; }
 .slip-share-note { margin: 8px 0 0; color: #8a96a5; font-size: 8px; line-height: 1.45; text-align: right; }
 .modal-heading { display: flex; justify-content: space-between; align-items: center; }
 .modal-icon { display: grid; place-items: center; width: 39px; height: 39px; border-radius: 11px; color: #1684d0; background: #eaf5fd; }

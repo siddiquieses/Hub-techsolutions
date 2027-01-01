@@ -301,7 +301,7 @@ function AccountCard({ account, balance, amount, accent, onClick, selected }) {
   </button>
 }
 
-function TransactionTable({ rows, search, onSearch, compact = false, canManage = false, companyName, onEditEntry, onDeleteEntry, onSaveCompanyName }) {
+function TransactionTable({ rows, search, onSearch, compact = false, canManage = false, companyName, onEditEntry, onDeleteEntry, onSaveCompanyName, onUpdateTransaction }) {
   const [receipt, setReceipt] = useState(null)
   const [slip, setSlip] = useState(null)
   return <div className={`transactions-table ${compact ? 'compact' : ''}`}>
@@ -332,7 +332,7 @@ function TransactionTable({ rows, search, onSearch, compact = false, canManage =
       <div className="receipt-modal-header"><span><strong>Payment receipt</strong><small>{receipt.name} · {money(receipt.amount)}</small></span><button className="icon-button" onClick={() => setReceipt(null)} aria-label="Close receipt"><Icon name="close" /></button></div>
       <img src={receipt.receiptData} alt={`Receipt uploaded for ${receipt.name}`} />
     </section></div>}
-    {slip && <PaymentSlipModal transaction={slip} companyName={companyName} onClose={() => setSlip(null)} onSaveCompanyName={onSaveCompanyName} />}
+    {slip && <PaymentSlipModal transaction={slip} companyName={companyName} onClose={() => setSlip(null)} onSaveCompanyName={onSaveCompanyName} onUpdateTransaction={onUpdateTransaction} />}
   </div>
 }
 
@@ -448,12 +448,15 @@ function TransactionEntryModal({ initialEntry, onClose, onSave, saveError }) {
   </section></div>
 }
 
-function PaymentSlipModal({ transaction, companyName, onClose, onSaveCompanyName }) {
+function PaymentSlipModal({ transaction, companyName, onClose, onSaveCompanyName, onUpdateTransaction }) {
   const [companyDraft, setCompanyDraft] = useState(companyName)
   const [companyError, setCompanyError] = useState('')
+  const [phoneDraft, setPhoneDraft] = useState(transaction.contactPhone || '')
+  const [phoneError, setPhoneError] = useState('')
   const displayCompany = companyDraft.trim() || 'Your Company Name'
   const paid = transaction.direction === 'paid'
-  const phone = transaction.contactPhone ? `WhatsApp: ${transaction.contactPhone}` : ''
+  const phoneDigits = normalizeWhatsAppPhone(phoneDraft)
+  const canShareToPhone = phoneDigits.length >= 10 && phoneDigits.length <= 15
 
   const saveCompany = async () => {
     const name = companyDraft.trim() || 'Nagarments'
@@ -462,32 +465,45 @@ function PaymentSlipModal({ transaction, companyName, onClose, onSaveCompanyName
     setCompanyError(saved ? '' : 'Company name could not be saved on this device.')
   }
 
+  const saveCustomerPhone = async () => {
+    if (!phoneDraft.trim()) return
+    if (!canShareToPhone) {
+      setPhoneError('Enter a valid customer WhatsApp number.')
+      return
+    }
+    const saved = await onUpdateTransaction({ ...transaction, contactPhone: phoneDraft.trim() })
+    setPhoneError(saved ? '' : 'Customer number could not be saved on this device.')
+  }
+
   return <div className="modal-backdrop slip-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}><section className="slip-dialog" role="dialog" aria-modal="true" aria-labelledby="slip-dialog-title">
-    <div className="slip-dialog-heading"><span><strong id="slip-dialog-title">Payment slip</strong><small>Print, save as PDF, or share on WhatsApp</small></span><button className="icon-button" onClick={onClose} aria-label="Close payment slip"><Icon name="close" /></button></div>
+    <div className="slip-dialog-heading"><span><strong id="slip-dialog-title">Invoice / payment slip</strong><small>Customer receipt, PDF, and WhatsApp sharing</small></span><button className="icon-button" onClick={onClose} aria-label="Close payment slip"><Icon name="close" /></button></div>
     <label className="slip-company-editor">Company name on slip<input value={companyDraft} onChange={(event) => { setCompanyDraft(event.target.value); setCompanyError('') }} onBlur={saveCompany} placeholder="Nagarments" /><small>This name is saved for your next slip.</small></label>
+    <label className="slip-company-editor">Customer WhatsApp number<input type="tel" inputMode="tel" value={phoneDraft} onChange={(event) => { setPhoneDraft(event.target.value); setPhoneError('') }} onBlur={saveCustomerPhone} placeholder="03XX XXXXXXX" /><small>Enter the customer's number to share this slip directly.</small></label>
     {companyError && <p className="form-error" role="alert">{companyError}</p>}
+    {phoneError && <p className="form-error" role="alert">{phoneError}</p>}
     <article className="receipt-slip">
       <div className="slip-brand-row"><span className="slip-brand-mark">{displayCompany.slice(0, 1).toUpperCase()}</span><span><strong>{displayCompany}</strong><small>PAYMENT {paid ? 'VOUCHER' : 'RECEIPT'}</small></span><span className={`slip-type ${paid ? 'slip-paid' : ''}`}>{paid ? 'PAID OUT' : 'RECEIVED'}</span></div>
       <div className={`slip-amount ${paid ? 'slip-amount-out' : ''}`}><small>{paid ? 'AMOUNT PAID' : 'AMOUNT RECEIVED'}</small><strong>{paid ? '− ' : '+ '}{money(transaction.amount)}</strong><span>PKR</span></div>
       <div className="slip-details">
-        <div><span>Slip number</span><strong>{transaction.id}</strong></div>
+        <div><span>Invoice / slip no.</span><strong>{transaction.id}</strong></div>
         <div><span>{paid ? 'Paid to' : 'Received from'}</span><strong>{transaction.name}</strong></div>
         <div><span>Account</span><strong>{transaction.account}</strong></div>
         <div><span>Date</span><strong>{new Date(`${transaction.date}T12:00:00`).toLocaleDateString('en-GB', { day: '2-digit', month: 'long', year: 'numeric' })}</strong></div>
         {transaction.detail && <div><span>Note</span><strong>{transaction.detail}</strong></div>}
-        {phone && <div><span>WhatsApp</span><strong>{transaction.contactPhone}</strong></div>}
+        {phoneDraft && <div><span>Customer WhatsApp</span><strong>{phoneDraft}</strong></div>}
       </div>
-      <div className="slip-thanks">Thank you · {displayCompany}</div>
+      <div className="slip-business-contacts"><span>Business contact</span><strong>WhatsApp 03172471679 · Call 03196582415</strong></div>
+      <div className="slip-thanks">Thank you for your business · {displayCompany}</div>
     </article>
     <div className="slip-actions">
-      <a className="whatsapp-slip-button" href={whatsappLink(transaction, displayCompany)} target="_blank" rel="noreferrer"><Icon name="whatsapp" size={17} /> Share on WhatsApp</a>
+      {canShareToPhone ? <a className="whatsapp-slip-button" href={whatsappLink({ ...transaction, contactPhone: phoneDraft }, displayCompany)} target="_blank" rel="noreferrer"><Icon name="whatsapp" size={17} /> Share to customer</a> : <button className="whatsapp-slip-button whatsapp-slip-disabled" onClick={() => setPhoneError('Enter a valid customer WhatsApp number to share the slip.')}><Icon name="whatsapp" size={17} /> Add customer number</button>}
       <button className="primary-button" onClick={() => window.print()}><Icon name="receipt" size={16} /> Print / Save PDF</button>
     </div>
-    <p className="slip-share-note">WhatsApp opens a pre-filled payment message. Save the PDF first if you want to attach the slip file.</p>
+    <p className="slip-share-note">WhatsApp opens a pre-filled invoice message for this customer. Save the PDF first if you also want to attach the slip file.</p>
   </section></div>
 }
 
-function Overview({ month, setMonth, account, setAccount, transactions, role, onNavigate, onAddEntry, storageReady, companyName, onEditEntry, onDeleteEntry, onSaveCompanyName }) {
+function Overview({ month, setMonth, account, setAccount, transactions, role, onNavigate, onAddEntry, storageReady, companyName, onEditEntry, onDeleteEntry, onSaveCompanyName, onUpdateTransaction }) {
   const [search, setSearch] = useState('')
   const [showBalance, setShowBalance] = useState(true)
   const visibleTransactions = transactions.filter((item) =>
@@ -550,14 +566,14 @@ function Overview({ month, setMonth, account, setAccount, transactions, role, on
     </div>
     <section className="panel recent-panel">
       <div className="recent-filter"><SelectControl label="Filter transactions by account" value={account} onChange={setAccount} options={[{ value: 'all', label: 'All accounts' }, { value: 'Faysal Bank', label: 'Faysal Bank' }, { value: 'Easypaisa', label: 'Easypaisa' }]} /></div>
-      <TransactionTable rows={visibleTransactions.slice(0, 5)} search={search} onSearch={setSearch} compact canManage={role === 'Owner'} companyName={companyName} onEditEntry={onEditEntry} onDeleteEntry={onDeleteEntry} onSaveCompanyName={onSaveCompanyName} />
+      <TransactionTable rows={visibleTransactions.slice(0, 5)} search={search} onSearch={setSearch} compact canManage={role === 'Owner'} companyName={companyName} onEditEntry={onEditEntry} onDeleteEntry={onDeleteEntry} onSaveCompanyName={onSaveCompanyName} onUpdateTransaction={onUpdateTransaction} />
       {visibleTransactions.length > 5 && <button className="view-all-link" onClick={() => onNavigate('Transactions')}>View all transactions <Icon name="chevron" size={15} /></button>}
     </section>
     {role === 'Viewer' && <div className="viewer-notice"><Icon name="eye" size={17} /><span>You have <strong>view-only access</strong>. Contact your owner to request changes.</span></div>}
   </>
 }
 
-function TransactionsPage({ month, setMonth, account, setAccount, transactions, role, onAddEntry, storageReady, companyName, onEditEntry, onDeleteEntry, onSaveCompanyName }) {
+function TransactionsPage({ month, setMonth, account, setAccount, transactions, role, onAddEntry, storageReady, companyName, onEditEntry, onDeleteEntry, onSaveCompanyName, onUpdateTransaction }) {
   const [search, setSearch] = useState('')
   const filtered = transactions.filter((item) => (month === 'all' || item.date.startsWith(month)) && (account === 'all' || item.account === account) &&
     `${item.name} ${item.id} ${item.detail} ${item.account} ${item.status}`.toLowerCase().includes(search.toLowerCase()))
@@ -566,7 +582,7 @@ function TransactionsPage({ month, setMonth, account, setAccount, transactions, 
     <SelectControl label="Filter by account" value={account} onChange={setAccount} options={[{ value: 'all', label: 'All accounts' }, { value: 'Faysal Bank', label: 'Faysal Bank' }, { value: 'Easypaisa', label: 'Easypaisa' }]} />
     {role === 'Owner' && <button className="primary-button add-entry-button" onClick={onAddEntry} disabled={!storageReady}><Icon name="plus" size={16} /> Add entry</button>}
   </div></div>
-    <section className="panel full-transactions-panel"><TransactionTable rows={filtered} search={search} onSearch={setSearch} canManage={role === 'Owner'} companyName={companyName} onEditEntry={onEditEntry} onDeleteEntry={onDeleteEntry} onSaveCompanyName={onSaveCompanyName} /></section>
+    <section className="panel full-transactions-panel"><TransactionTable rows={filtered} search={search} onSearch={setSearch} canManage={role === 'Owner'} companyName={companyName} onEditEntry={onEditEntry} onDeleteEntry={onDeleteEntry} onSaveCompanyName={onSaveCompanyName} onUpdateTransaction={onUpdateTransaction} /></section>
   </>
 }
 
@@ -722,6 +738,18 @@ function App() {
     return true
   }
 
+  const updateTransaction = async (entry) => {
+    try {
+      await saveManualTransaction(entry)
+    } catch (error) {
+      setStorageError(error instanceof Error ? error.message : 'Could not save this payment entry.')
+      return false
+    }
+    setStorageError('')
+    setTransactions((current) => current.map((item) => item.id === entry.id ? entry : item))
+    return true
+  }
+
   const beginNewEntry = () => {
     setEditingEntry(null)
     setShowEntry(true)
@@ -734,8 +762,8 @@ function App() {
       <div className="mobile-nav" aria-label="Mobile navigation">{navItems.map((item) => <button key={item.id} className={page === item.id ? 'active' : ''} onClick={() => setPage(item.id)}><Icon name={item.icon} size={19} /><span>{item.id === 'Team access' ? 'Team' : item.id}</span></button>)}</div>
       <div className="content-area">
         {storageError && <div className="storage-warning" role="alert"><Icon name="lock" size={16} /><span>Local transaction storage issue: {storageError}</span></div>}
-        {page === 'Overview' && <Overview month={month} setMonth={setMonth} account={account} setAccount={setAccount} transactions={transactions} role={role} onNavigate={setPage} onAddEntry={beginNewEntry} storageReady={storageReady} companyName={companyName} onEditEntry={editTransaction} onDeleteEntry={removeTransaction} onSaveCompanyName={updateCompanyName} />}
-        {page === 'Transactions' && <TransactionsPage month={month} setMonth={setMonth} account={account} setAccount={setAccount} transactions={transactions} role={role} onAddEntry={beginNewEntry} storageReady={storageReady} companyName={companyName} onEditEntry={editTransaction} onDeleteEntry={removeTransaction} onSaveCompanyName={updateCompanyName} />}
+        {page === 'Overview' && <Overview month={month} setMonth={setMonth} account={account} setAccount={setAccount} transactions={transactions} role={role} onNavigate={setPage} onAddEntry={beginNewEntry} storageReady={storageReady} companyName={companyName} onEditEntry={editTransaction} onDeleteEntry={removeTransaction} onSaveCompanyName={updateCompanyName} onUpdateTransaction={updateTransaction} />}
+        {page === 'Transactions' && <TransactionsPage month={month} setMonth={setMonth} account={account} setAccount={setAccount} transactions={transactions} role={role} onAddEntry={beginNewEntry} storageReady={storageReady} companyName={companyName} onEditEntry={editTransaction} onDeleteEntry={removeTransaction} onSaveCompanyName={updateCompanyName} onUpdateTransaction={updateTransaction} />}
         {page === 'Team access' && <TeamPage team={team} setTeam={setTeam} role={role} setRole={setRole} />}
         {page === 'Reports' && <ReportsPage month={month} setMonth={setMonth} transactions={transactions} setPage={setPage} />}
         <footer className="app-footer"><span>© 2027 Hub Tech Solutions</span><span className="footer-contact"><a href="https://wa.me/923172471679">WhatsApp 03172471679</a><a href="tel:03196582415">Call 03196582415</a></span><span>Secure business payments <i /> Made for your business</span></footer>
